@@ -1,6 +1,9 @@
 # Compiled Lua sources
 luac.out
 
+# packagepatch temporary files
+*.packagepatch.tmp
+
 # luarocks build files
 *.src.rock
 *.zip
