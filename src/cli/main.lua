@@ -16,7 +16,7 @@ local cli = {}
 local VERSION = "0.1.0"
 
 local USAGE = [[
-packagepatch - deterministic package overlay, patch, and build tool
+packagepatch
 
 Usage:
   packagepatch generate [options]
