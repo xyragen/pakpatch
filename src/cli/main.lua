@@ -47,6 +47,7 @@ Apply options:
 Build options:
   --config <path>    Config file (default: ./pkg_config.yml)
   --workdir <dir>    Empty destination directory for the prepared source tree
+  --repo <dir>       Package repository root; build dependencies first
   --keep             Keep a temporary workspace after success
   -c, -w             Short aliases for --config, --workdir
 
@@ -142,7 +143,7 @@ local APPLY_SPEC = {
 }
 
 local BUILD_SPEC = {
-    config = "value", workdir = "value", keep = "flag",
+    config = "value", workdir = "value", repo = "value", keep = "flag",
     ["-c"] = { "config", "value" },
     ["-w"] = { "workdir", "value" },
 }
@@ -197,6 +198,7 @@ local function commandBuild(args)
     local result = build.run({
         config = opts.config,
         workdir = opts.workdir,
+        repoDir = opts.repo,
         keep = opts.keep,
     })
     if opts.workdir or opts.keep then
