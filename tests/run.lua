@@ -910,6 +910,62 @@ test("submodule source guards", function()
     assertContains(output, "upstream.submodules is false")
 end)
 
+test("build resolves repository dependency order", function()
+    local base, caseDir = newTemp("deps")
+    local upstream = fs.join(caseDir, "upstream")
+    local commit = initRepo(upstream, { ["a.txt"] = "hello\n" })
+    local repo = fs.join(caseDir, "repo")
+    local logPath = fs.join(caseDir, "order.log")
+    local overlay = table.concat({
+        "overlay:",
+        "  target_version: 1.0.0",
+        "  target_commit: " .. commit,
+        "  patches: []",
+        "  strip_paths: []",
+        "",
+    }, "\n")
+    local function writePackage(category, name, buildDeps, runtimeDeps, command)
+        local dir = fs.join(repo, category, name)
+        local text = baseConfig(commit, {
+            url = upstream,
+            overlay = overlay,
+            build = "build:\n  steps:\n    - " .. command .. "\n",
+        }):gsub("name: demo", "name: " .. name)
+        write(fs.join(dir, "pkg_config.yml"), text)
+        local depLines = { "build_dependencies:" }
+        for _, dep in ipairs(buildDeps) do
+            depLines[#depLines + 1] = "  - " .. dep
+        end
+        if #buildDeps == 0 then depLines[1] = "build_dependencies: []" end
+        depLines[#depLines + 1] = "runtime_dependencies:"
+        for _, dep in ipairs(runtimeDeps) do
+            depLines[#depLines + 1] = "  - " .. dep
+        end
+        if #runtimeDeps == 0 then depLines[#depLines] = "runtime_dependencies: []" end
+        write(fs.join(dir, "dependencies.yml"), table.concat(depLines, "\n") .. "\n")
+    end
+    writePackage("sys-apps", "base", {}, {}, "printf 'base\\n' >> " .. logPath)
+    writePackage("sys-apps", "top", { "sys-apps/base", "sys-libs/external" },
+        { "sys-apps/base" }, "printf 'top\\n' >> " .. logPath)
+
+    local ok, output = runCli({
+        "build", "--config", fs.join(repo, "sys-apps/top/pkg_config.yml"), "--repo", repo,
+    })
+    assertTrue(ok, "dependency build failed: " .. output)
+    assertEqual(assert(fs.readFile(logPath)), "base\ntop\n", "dependencies must build first")
+    assertContains(output, "building dependency: sys-apps/base")
+
+    writePackage("sys-apps", "cycle-a", { "sys-apps/cycle-b" }, {},
+        "printf 'a\\n' >> " .. logPath)
+    writePackage("sys-apps", "cycle-b", { "sys-apps/cycle-a" }, {},
+        "printf 'b\\n' >> " .. logPath)
+    local okCycle, outCycle = runCli({
+        "build", "--config", fs.join(repo, "sys-apps/cycle-a/pkg_config.yml"), "--repo", repo,
+    })
+    assertTrue(not okCycle, "circular dependency should fail")
+    assertContains(outCycle, "circular dependency")
+end)
+
 test("cli usage exit codes", function()
     local ok, output, code = runCli({ "unknown-command" })
     assertTrue(not ok)
