@@ -16,8 +16,10 @@ Modules are organized by responsibility:
   export, strip path detection, and output writing.
 - `src/apply/apply.lua`: verification, workspace management, fetching, strip
   removal, and ordered patch application.
-- `src/apply/build.lua`: command execution, logging, failure propagation, and
-  workspace retention policy.
+- `src/apply/build.lua`: command execution, logging, failure propagation,
+  workspace retention policy, and building repository dependencies first.
+- `src/deps/resolver.lua`: repository package discovery, `dependencies.yml`
+  loading, and deterministic dependency-first build order with cycle detection.
 - `src/util/shell.lua`: shell argument quoting and process execution helpers.
 - `src/util/fs.lua`: path validation, canonicalization, file operations, and
   safe recursive removal.
@@ -244,14 +246,39 @@ removal helper. Raises on removal failure.
 
 ### `build.run(opts)`
 
-Accepts `config`, optional `workdir`, and optional `keep`. Calls
-`apply.prepare`, resolves and validates `build.workdir`, runs build steps then
-install steps through `/bin/sh -c` with configured environment overrides, and
-applies workspace retention rules. Returns the preparation result table.
-Command statuses are reported as an error table whose `exitCode` field is the
-command exit status. With `keep`, retained workspace paths are appended to
-build-step failure messages. Preparation and patch application failures are
-cleaned by `apply.prepare` regardless of `keep`.
+Accepts `config`, optional `workdir`, optional `repoDir`, and optional `keep`.
+Calls `apply.prepare`, resolves and validates `build.workdir`, optionally
+builds repository dependencies, runs build steps then install steps through
+`/bin/sh -c` with configured environment overrides, and applies workspace
+retention rules. Returns the preparation result table. Command statuses are
+reported as an error table whose `exitCode` field is the command exit status.
+With `keep`, retained workspace paths are appended to build-step failure
+messages. Preparation and patch application failures are cleaned by
+`apply.prepare` regardless of `keep`.
+
+When `repoDir` is set, `build.run` loads the repository with
+`deps.resolver.load`, finds the package identifier matching the configuration,
+and calls `deps.resolver.resolve`. Each dependency in the returned order is
+built in its own workspace before the main package. Dependencies outside the
+repository, such as base system packages, are skipped.
+
+## `deps.resolver`
+
+### `resolver.load(repoDir)`
+
+Scans `category/name/` directories and loads each `dependencies.yml`. Returns
+`deps, packages` keyed by `category/name`. Each dependency entry merges
+`build_dependencies` and `runtime_dependencies` into the `all` set.
+
+### `resolver.resolve(deps, packages, packageId)`
+
+Returns dependency identifiers in deterministic dependency-first order,
+including `packageId` itself. Raises on unknown packages and circular
+dependencies. Dependencies not present in `packages` are ignored.
+
+### `resolver.resolveAll(deps, packages)`
+
+Returns the dependency-first order for every package in the repository.
 
 ## `util.shell`
 

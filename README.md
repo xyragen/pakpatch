@@ -126,6 +126,7 @@ also kept, because the caller needs the source tree.
 | --- | --- | --- |
 | `--config <path>`, `-c <path>` | `./pkg_config.yml` | Locked configuration file. |
 | `--workdir <dir>`, `-w <dir>` | new temporary directory | Destination working tree. If it exists, it must be an empty directory. |
+| `--repo <dir>` | off | Package repository root. Dependencies declared in `dependencies.yml` files are built first, in dependency order. |
 | `--keep` | off | Keep a temporary workspace after success and keep the workspace when a build or install step fails. |
 | `--help`, `-h` | | Print usage. |
 
@@ -340,6 +341,14 @@ non-zero command status stops the build and is used as the process exit code.
 The build workspace is an isolated checkout and working directory, but build
 commands are not sandboxed and run with the invoking user's permissions.
 
+With `--repo`, `build` reads every `category/name/dependencies.yml` in the
+repository and resolves the transitive `build_dependencies` and
+`runtime_dependencies` of the configured package. Dependencies are built in
+dependency-first order, each in its own workspace, before the main package.
+Dependencies that are not present in the repository (for example base system
+packages supplied elsewhere) are skipped. A circular dependency stops the
+build with an error.
+
 ## Security notes
 
 - All CLI and configuration paths are canonicalized and validated. Absolute
@@ -374,5 +383,6 @@ deletion (`strip_paths`), executable mode changes, deterministic output,
 custom configuration/output exclusion and stale patch cleanup, version,
 commit, and tag parity failures, tampered patch digests, corrupt patch
 cleanup, path traversal and symlink escape rejection, build environment,
-workdir, install ordering and exit code propagation, submodule checkout and
-submodule content patching, and end to end generate, apply, and build flows.
+workdir, install ordering and exit code propagation, repository dependency
+order and cycle detection, submodule checkout and submodule content patching,
+and end to end generate, apply, and build flows.
