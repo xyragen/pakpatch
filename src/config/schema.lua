@@ -277,7 +277,7 @@ local function normalizePatch(patch, index)
     if not present(fileValue) then
         fail(path .. ".file", "is required")
     end
-    local file = validateRelativePath(fileValue, path .. ".file")
+    local file = validateRelativePath(fileValue, path .. ".file", { rejectGit = true })
     if not file:match("%.patch$") then
         fail(path .. ".file", "must end with .patch")
     end

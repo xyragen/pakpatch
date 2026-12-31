@@ -40,6 +40,10 @@ local function checkPath(path, what)
     return path
 end
 
+local function stripTrailingNewlines(text)
+    return (text:gsub("[\r\n]+$", ""))
+end
+
 function fs.basename(path)
     checkPath(path)
     local result = path:match("([^/]+)/*$")
@@ -122,7 +126,7 @@ function fs.realpath(path)
     if not ok then
         return nil, shell.trim(output)
     end
-    local result = shell.trim(output)
+    local result = stripTrailingNewlines(output)
     if result == "" then
         return nil, "realpath returned an empty path"
     end
@@ -134,7 +138,7 @@ function fs.getCwd()
     if not ok then
         error("failed to determine current directory: " .. shell.trim(output), 2)
     end
-    return shell.trim(output)
+    return stripTrailingNewlines(output)
 end
 
 function fs.kind(path)
@@ -372,6 +376,9 @@ function fs.resolveWithin(root, rel, opts)
         local targetReal, targetErr = fs.realpath(candidate)
         if not targetReal then
             return nil, "cannot resolve " .. candidate .. ": " .. tostring(targetErr)
+        end
+        if not fs.exists(targetReal) then
+            return nil, "path does not exist: " .. rel
         end
         if not fs.isWithin(rootReal, targetReal) then
             return nil, "path escapes root directory: " .. rel

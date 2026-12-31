@@ -1006,6 +1006,16 @@ test("yaml edge cases collection tags and path helpers", function()
     assertEqual(yaml.collectionType(empty.a), "sequence")
     assertEqual(yaml.collectionType(empty.b), "mapping")
 
+    local apostropheKey = yaml.parse("it's: value\n")
+    assertEqual(apostropheKey["it's"], "value")
+    local apostropheComment = yaml.parse("description: it's fine # comment\n")
+    assertEqual(apostropheComment.description, "it's fine")
+    local apostropheRound = yaml.parse(yaml.emit({ ["it's"] = "x" }))
+    assertEqual(apostropheRound["it's"], "x")
+    local quotedHash = yaml.parse("a: [\"x # y\", 'z'] # tail\n")
+    assertEqual(quotedHash.a[1], "x # y")
+    assertEqual(quotedHash.a[2], "z")
+
     local commit = string.rep("a", 40)
     local function mustFail(text, pattern)
         local ok, err = pcall(function()
@@ -1021,10 +1031,23 @@ test("yaml edge cases collection tags and path helpers", function()
         .. commit .. "\n", "invalid git tag")
     mustFail("name: demo\nversion: 1.0.0\nupstream:\n  url: /tmp/u\n  tag: rel/.hidden\n  commit: "
         .. commit .. "\n", "invalid git tag")
+    mustFail(base .. "overlay:\n  patches:\n    - file: .git/x.patch\n      sha256: "
+        .. string.rep("b", 64) .. "\n", ".git")
 
     assertEqual(fs.dirname("foo"), ".")
     assertEqual(fs.dirname("/foo"), "/")
     assertEqual(fs.dirname("/a/b"), "/a")
+
+    local _, danglingRoot = newTemp("danglinglink")
+    local linkOk, linkOutput = shell.capture({ "ln", "-s", "missing", fs.join(danglingRoot, "link") })
+    assertTrue(linkOk, linkOutput)
+    local danglingPath, danglingErr = fs.resolveWithin(danglingRoot, "link", { mustExist = true })
+    assertTrue(not danglingPath, "dangling symlink target must not resolve as existing")
+    assertContains(tostring(danglingErr), "does not exist")
+
+    local spaceDir = fs.join(danglingRoot, "trailing space ")
+    fs.mkdirp(spaceDir)
+    assertEqual(assert(fs.realpath(spaceDir)), spaceDir)
 end)
 
 test("verify command checks config and patch digests", function()

@@ -92,10 +92,22 @@ function yaml.collectionType(value)
     return nil
 end
 
+local function isQuoteBoundary(last, lastIndex)
+    if last == nil then
+        return true
+    end
+    if last == "-" or last == "?" then
+        return lastIndex == 1
+    end
+    return last == ":" or last == "[" or last == "{" or last == ","
+end
+
 local function stripComment(text)
     local single = false
     local double = false
     local escaped = false
+    local lastNonSpace = nil
+    local lastIndex = nil
     local i = 1
     while i <= #text do
         local c = text:sub(i, i)
@@ -106,6 +118,8 @@ local function stripComment(text)
                 escaped = true
             elseif c == '"' then
                 double = false
+                lastNonSpace = c
+                lastIndex = i
             end
         elseif single then
             if c == "'" then
@@ -113,14 +127,19 @@ local function stripComment(text)
                     i = i + 1
                 else
                     single = false
+                    lastNonSpace = c
+                    lastIndex = i
                 end
             end
-        elseif c == '"' then
+        elseif c == '"' and isQuoteBoundary(lastNonSpace, lastIndex) then
             double = true
-        elseif c == "'" then
+        elseif c == "'" and isQuoteBoundary(lastNonSpace, lastIndex) then
             single = true
         elseif c == "#" and (i == 1 or text:sub(i - 1, i - 1):match("%s")) then
             return text:sub(1, i - 1):gsub("%s+$", "")
+        elseif not c:match("%s") then
+            lastNonSpace = c
+            lastIndex = i
         end
         i = i + 1
     end
@@ -132,6 +151,8 @@ local function findKeyColon(text)
     local double = false
     local escaped = false
     local depth = 0
+    local lastNonSpace = nil
+    local lastIndex = nil
     local i = 1
     while i <= #text do
         local c = text:sub(i, i)
@@ -142,6 +163,8 @@ local function findKeyColon(text)
                 escaped = true
             elseif c == '"' then
                 double = false
+                lastNonSpace = c
+                lastIndex = i
             end
         elseif single then
             if c == "'" then
@@ -149,21 +172,32 @@ local function findKeyColon(text)
                     i = i + 1
                 else
                     single = false
+                    lastNonSpace = c
+                    lastIndex = i
                 end
             end
-        elseif c == '"' then
+        elseif c == '"' and isQuoteBoundary(lastNonSpace, lastIndex) then
             double = true
-        elseif c == "'" then
+        elseif c == "'" and isQuoteBoundary(lastNonSpace, lastIndex) then
             single = true
         elseif c == "[" or c == "{" then
             depth = depth + 1
+            lastNonSpace = c
+            lastIndex = i
         elseif c == "]" or c == "}" then
             depth = depth - 1
+            lastNonSpace = c
+            lastIndex = i
         elseif c == ":" and depth == 0 then
             local nextChar = text:sub(i + 1, i + 1)
             if nextChar == "" or nextChar == " " or nextChar == "\t" then
                 return i
             end
+            lastNonSpace = c
+            lastIndex = i
+        elseif not c:match("%s") then
+            lastNonSpace = c
+            lastIndex = i
         end
         i = i + 1
     end
