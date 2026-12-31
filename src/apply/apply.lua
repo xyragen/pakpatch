@@ -13,6 +13,7 @@ local shell = require("util.shell")
 local sha256 = require("util.sha256")
 local schema = require("config.schema")
 local git = require("git.repo")
+local archive = require("upstream.archive")
 
 local apply = {}
 
@@ -122,9 +123,13 @@ function apply.prepare(opts)
 
     local workspace = createWorkspace(opts)
     local ok, result = xpcall(function()
-        git.fetchUpstream(workspace, upstreamUrl, config.upstream.commit, config.upstream.tag)
-        if config.upstream.submodules then
-            git.updateSubmodules(workspace, { allowFileProtocol = git.isLocalUrl(upstreamUrl) })
+        if config.upstream.type == "archive" then
+            archive.fetch(workspace, upstreamUrl, config.upstream.sha256)
+        else
+            git.fetchUpstream(workspace, upstreamUrl, config.upstream.commit, config.upstream.tag)
+            if config.upstream.submodules then
+                git.updateSubmodules(workspace, { allowFileProtocol = git.isLocalUrl(upstreamUrl) })
+            end
         end
 
         local stripTargets = {}

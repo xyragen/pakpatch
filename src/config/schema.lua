@@ -16,16 +16,20 @@ local schema = {}
 local TOP_KEYS = {
     name = true, version = true, release = true, description = true,
     upstream = true, overlay = true, build = true,
-    url = true, type = true, tag = true, commit = true, submodules = true,
+    url = true, type = true, tag = true, commit = true, submodules = true, sha256 = true,
     patches = true, strip_paths = true, target_version = true, target_commit = true,
     env = true, workdir = true, steps = true, commands = true,
     install_steps = true, install_commands = true,
 }
 
-local UPSTREAM_ALIASES = { url = true, type = true, tag = true, commit = true, submodules = true }
+local UPSTREAM_ALIASES = {
+    url = true, type = true, tag = true, commit = true, submodules = true, sha256 = true,
+}
 local OVERLAY_ALIASES = { patches = true, strip_paths = true, target_version = true, target_commit = true }
 local BUILD_ALIASES = { env = true, workdir = true, steps = true, commands = true, install_steps = true, install_commands = true }
-local UPSTREAM_KEYS = { url = true, type = true, tag = true, commit = true, submodules = true }
+local UPSTREAM_KEYS = {
+    url = true, type = true, tag = true, commit = true, submodules = true, sha256 = true,
+}
 local OVERLAY_KEYS = { patches = true, strip_paths = true, target_version = true, target_commit = true }
 local BUILD_KEYS = { env = true, workdir = true, steps = true, commands = true, install_steps = true, install_commands = true }
 local PATCH_KEYS = { file = true, filename = true, sha256 = true }
@@ -300,13 +304,35 @@ local function normalizeUpstream(raw)
     local kind = "git"
     if present(raw.type) then
         kind = expectString(raw.type, "upstream.type", { nonEmpty = true })
-        if kind ~= "git" then
-            fail("upstream.type", "only 'git' is supported")
+        if kind ~= "git" and kind ~= "archive" then
+            fail("upstream.type", "only 'git' and 'archive' are supported")
         end
+    end
+
+    local digest = nil
+    if present(raw.sha256) then
+        digest = validateDigest(raw.sha256, "upstream.sha256")
+    end
+
+    if kind == "archive" then
+        if not digest then
+            fail("upstream.sha256", "is required when upstream.type is archive")
+        end
+        if url:match("^[%a][%w+.-]*://") then
+            local scheme = url:match("^(%a[%w+.-]*)://"):lower()
+            if scheme ~= "http" and scheme ~= "https" and scheme ~= "file" then
+                fail("upstream.url", "unsupported archive URL scheme: " .. scheme)
+            end
+        end
+    elseif digest then
+        fail("upstream.sha256", "is only supported when upstream.type is archive")
     end
 
     local tag = nil
     if present(raw.tag) then
+        if kind == "archive" then
+            fail("upstream.tag", "is not supported when upstream.type is archive")
+        end
         tag = validateTag(raw.tag, "upstream.tag")
     end
 
@@ -320,6 +346,9 @@ local function normalizeUpstream(raw)
         if type(raw.submodules) ~= "boolean" then
             fail("upstream.submodules", "must be a boolean")
         end
+        if kind == "archive" and raw.submodules then
+            fail("upstream.submodules", "is not supported when upstream.type is archive")
+        end
         submodules = raw.submodules
     end
 
@@ -329,6 +358,7 @@ local function normalizeUpstream(raw)
         tag = tag,
         commit = commit,
         submodules = submodules,
+        sha256 = digest,
     })
 end
 
@@ -569,6 +599,9 @@ function schema.toYaml(config)
     })
     if config.upstream.tag then
         upstream.tag = config.upstream.tag
+    end
+    if config.upstream.sha256 then
+        upstream.sha256 = config.upstream.sha256
     end
 
     local overlay = yaml.mapping({})

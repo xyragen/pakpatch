@@ -13,6 +13,7 @@ third party Lua package.
 
 - Lua 5.4 or LuaJIT.
 - Git.
+- `curl` for HTTP or HTTPS archive upstreams.
 - A Unix like environment with `/bin/sh` and GNU compatible `tar`, `find`,
   `realpath`, `mktemp`, `sha256sum`, `mkdir`, and `rm`.
 
@@ -197,13 +198,14 @@ values that could otherwise be parsed as numbers.
 
 | Key | Type | Required | Rules |
 | --- | --- | --- | --- |
-| `url` | string | yes | Non empty Git URL or local path. Cannot start with `-`, contain newlines/control characters, or use `ext::`/`::` transports. Relative local paths resolve from the directory containing the configuration file. |
-| `type` | string | no | Default `git`. Only `git` is supported. |
-| `tag` | string or number | no | Valid Git tag name. If present, it must exist and must resolve to the pinned commit. |
-| `commit` | string | yes | Full 40 character hexadecimal commit hash. Normalized to lowercase. |
-| `submodules` | boolean | no | Default `false`. When true, pinned submodules are initialized recursively for baseline generation and for apply/build. |
+| `url` | string | yes | Non empty Git URL or local path, or an HTTP, HTTPS, `file://`, or local path archive URL when `type` is `archive`. Cannot start with `-`, contain newlines/control characters, or use `ext::`/`::` transports. Relative local paths resolve from the directory containing the configuration file. |
+| `type` | string | no | Default `git`. Supported values are `git` and `archive`. |
+| `tag` | string or number | no | Valid Git tag name. Only for `type: git`. If present, it must exist and must resolve to the pinned commit. |
+| `commit` | string | yes | Full 40 character hexadecimal commit hash. Normalized to lowercase. For archives this records the upstream commit that the archive was made from. |
+| `submodules` | boolean | no | Default `false`. Only for `type: git`. When true, pinned submodules are initialized recursively for baseline generation and for apply/build. |
+| `sha256` | string | for archive | Required 64 character SHA256 digest of the archive file when `type` is `archive`. Rejected for `type: git`. |
 
-Flat aliases: `url`, `type`, `tag`, `commit`, `submodules`.
+Flat aliases: `url`, `type`, `tag`, `commit`, `submodules`, `sha256`. An archive is downloaded and unpacked with its top-level directory removed, then checked and patched like a Git checkout; `generate` records the archive contents as the baseline commit for diffing.
 
 ### overlay
 

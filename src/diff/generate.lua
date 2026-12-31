@@ -14,6 +14,7 @@ local sha256 = require("util.sha256")
 local schema = require("config.schema")
 local yaml = require("config.yaml")
 local git = require("git.repo")
+local archive = require("upstream.archive")
 
 local generate = {}
 
@@ -219,7 +220,20 @@ function generate.run(opts)
         error(tarErr, 0)
     end
     local ok, result = xpcall(function()
-        git.fetchUpstream(workdir, upstreamUrl, config.upstream.commit, config.upstream.tag)
+        if config.upstream.type == "archive" then
+            archive.fetch(workdir, upstreamUrl, config.upstream.sha256)
+            git.must(workdir, { "init", "-q", "--template=" }, {
+                configs = { "init.defaultBranch=main" },
+            }, "git init")
+            git.stageAll(workdir)
+            git.must(workdir, {
+                "-c", "user.name=packagepatch",
+                "-c", "user.email=packagepatch@localhost",
+                "commit", "-q", "-m", "upstream archive baseline",
+            }, nil, "git commit")
+        else
+            git.fetchUpstream(workdir, upstreamUrl, config.upstream.commit, config.upstream.tag)
+        end
         local topSubmodules = git.lsTreeSubmodules(workdir)
         local submodules = {}
         if config.upstream.submodules then
