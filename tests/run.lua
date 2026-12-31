@@ -903,6 +903,11 @@ test("submodule source guards", function()
     assertTrue(not ok, "uninitialized source submodule should fail")
     assertContains(output, "not initialized")
 
+    write(fs.join(work, "deps/sub/.git"), "gitdir: nowhere\n")
+    ok, output = runCli({ "generate", "--root", work, "--out", out })
+    assertTrue(not ok, "submodule directory with only .git should fail")
+    assertContains(output, "not initialized")
+
     write(fs.join(work, "deps/sub/s.txt"), "sub\n")
     write(configPath, baseConfig(commit, { url = main }))
     ok, output = runCli({ "generate", "--root", work, "--out", out })
@@ -983,6 +988,100 @@ test("cli usage exit codes", function()
     assertTrue(not ok)
     assertEqual(code, 2)
     assertContains(output, "unknown option")
+end)
+
+test("yaml edge cases collection tags and path helpers", function()
+    local plus = yaml.parse("a: |+\n  x\n\n")
+    assertEqual(plus.a, "x\n\n")
+    local folded = yaml.parse("a: >\n  hello\n  world\n")
+    assertEqual(folded.a, "hello world\n")
+    local flow = yaml.parse("a: {x:1, b:2}\n")
+    assertEqual(flow.a.x, 1)
+    assertEqual(flow.a.b, 2)
+    local colonKey = yaml.parse("a: {b:c: 1}\n")
+    assertEqual(colonKey.a["b:c"], 1)
+    local nullValue = yaml.parse("a: {x:}\n")
+    assertTrue(yaml.isNull(nullValue.a.x), "empty flow value should be null")
+    local empty = yaml.parse("a: []\nb: {}\n")
+    assertEqual(yaml.collectionType(empty.a), "sequence")
+    assertEqual(yaml.collectionType(empty.b), "mapping")
+
+    local commit = string.rep("a", 40)
+    local function mustFail(text, pattern)
+        local ok, err = pcall(function()
+            schema.normalize(yaml.parse(text), { mode = "generate" })
+        end)
+        assertTrue(not ok, "config should fail validation")
+        assertContains(tostring(err), pattern)
+    end
+    local base = "name: demo\nversion: 1.0.0\nupstream:\n  url: /tmp/u\n  commit: " .. commit .. "\n"
+    mustFail(base .. "build:\n  steps: {}\n", "must be a sequence")
+    mustFail(base .. "overlay: []\n", "must be a mapping")
+    mustFail("name: demo\nversion: 1.0.0\nupstream:\n  url: /tmp/u\n  tag: /v1\n  commit: "
+        .. commit .. "\n", "invalid git tag")
+    mustFail("name: demo\nversion: 1.0.0\nupstream:\n  url: /tmp/u\n  tag: rel/.hidden\n  commit: "
+        .. commit .. "\n", "invalid git tag")
+
+    assertEqual(fs.dirname("foo"), ".")
+    assertEqual(fs.dirname("/foo"), "/")
+    assertEqual(fs.dirname("/a/b"), "/a")
+end)
+
+test("verify command checks config and patch digests", function()
+    local base, caseDir, upstream, work, commit = makeSimpleCase("verify")
+    write(fs.join(work, "pkg_config.yml"), baseConfig(commit, { url = upstream }))
+    write(fs.join(work, "a.txt"), "changed\n")
+    local out = fs.join(caseDir, "out")
+    local ok, output = runCli({ "generate", "--root", work, "--out", out })
+    assertTrue(ok, "generate failed: " .. output)
+    local configPath = fs.join(out, "pkg_config.yml")
+    local okVerify, outVerify, codeVerify = runCli({ "verify" }, { cwd = out })
+    assertTrue(okVerify, "verify failed: " .. outVerify)
+    assertEqual(codeVerify, 0)
+    assertContains(outVerify, "config verified: " .. configPath)
+    assertContains(outVerify, "patches verified: 1")
+
+    local patchPath = fs.join(out, "0001-demo.patch")
+    local goodPatch = assert(fs.readFile(patchPath))
+    write(patchPath, goodPatch .. "\ntampered\n")
+    okVerify, outVerify = runCli({ "verify", "--config", configPath })
+    assertTrue(not okVerify, "verify should reject tampered patch")
+    assertContains(outVerify, "sha256 mismatch")
+    write(patchPath, goodPatch)
+
+    okVerify, outVerify, codeVerify = runCli({ "verify", "--nope" })
+    assertTrue(not okVerify, "verify should reject unknown option")
+    assertEqual(codeVerify, 2)
+    assertContains(outVerify, "unknown option")
+end)
+
+test("build skip install flag", function()
+    local base, caseDir, upstream, work, commit = makeSimpleCase("skipinstall")
+    write(fs.join(work, "pkg_config.yml"), baseConfig(commit, {
+        url = upstream,
+        overlay = table.concat({
+            "overlay:",
+            "  target_version: 1.0.0",
+            "  target_commit: " .. commit,
+            "  patches: []",
+            "  strip_paths: []",
+        }, "\n"),
+        build = table.concat({
+            "build:",
+            "  steps:",
+            "    - printf 'build\\n' > build.log",
+            "  install_steps:",
+            "    - printf 'install\\n' > install.log",
+        }, "\n"),
+    }))
+    local target = fs.join(caseDir, "built")
+    local ok, output = runCli({
+        "build", "--config", fs.join(work, "pkg_config.yml"),
+        "--workdir", target, "--skip-install",
+    })
+    assertTrue(ok, "build --skip-install failed: " .. output)
+    assertEqual(assert(fs.readFile(fs.join(target, "build.log"))), "build\n")
+    assertTrue(not fs.exists(fs.join(target, "install.log")), "install steps must be skipped")
 end)
 
 local failures = 0

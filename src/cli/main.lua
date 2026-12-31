@@ -13,13 +13,14 @@ local apply = require("apply.apply")
 local build = require("apply.build")
 
 local cli = {}
-local VERSION = "0.1.0"
+local VERSION = "0.2.0"
 
 local USAGE = [[
 packagepatch
 
 Usage:
   packagepatch generate [options]
+  packagepatch verify [options]
   packagepatch apply [options]
   packagepatch build [options]
   packagepatch --help
@@ -28,6 +29,8 @@ Usage:
 Commands:
   generate, export   Compare a working tree with a pinned upstream commit and
                      write patches plus an updated pkg_config.yml to --out.
+  verify             Validate config and verify patch files and digests
+                     without fetching upstream or creating a workspace.
   apply              Verify config, clone the pinned upstream commit, strip
                      paths, and apply all patches in a verified workspace.
   build              Do everything apply does, then run build and install steps.
@@ -39,6 +42,10 @@ Generate options:
   --update-config    Also rewrite the source config file
   -C, -c, -o         Short aliases for --root, --config, --out
 
+Verify options:
+  --config <path>    Config file (default: ./pkg_config.yml)
+  -c                 Short alias for --config
+
 Apply options:
   --config <path>    Config file (default: ./pkg_config.yml)
   --workdir <dir>    Empty destination directory for the prepared source tree
@@ -49,6 +56,7 @@ Build options:
   --workdir <dir>    Empty destination directory for the prepared source tree
   --repo <dir>       Package repository root; build dependencies first
   --keep             Keep a temporary workspace after success
+  --skip-install     Do not run build.install_steps
   -c, -w             Short aliases for --config, --workdir
 
 Exit codes:
@@ -142,8 +150,14 @@ local APPLY_SPEC = {
   ["-w"] = { "workdir", "value" },
 }
 
+local VERIFY_SPEC = {
+  config = "value",
+  ["-c"] = { "config", "value" },
+}
+
 local BUILD_SPEC = {
   config = "value", workdir = "value", repo = "value", keep = "flag",
+  ["skip-install"] = "flag",
   ["-c"] = { "config", "value" },
   ["-w"] = { "workdir", "value" },
 }
@@ -178,6 +192,18 @@ local function commandGenerate(args)
   return 0
 end
 
+local function commandVerify(args)
+  local opts = parseOptions(args, VERIFY_SPEC)
+  if opts.help then
+    io.stdout:write(USAGE)
+    return 0
+  end
+  local result = apply.verify({ config = opts.config })
+  io.stdout:write("[packagepatch] config verified: " .. result.configPath .. "\n")
+  io.stdout:write(string.format("[packagepatch] patches verified: %d\n", #result.patches))
+  return 0
+end
+
 local function commandApply(args)
   local opts = parseOptions(args, APPLY_SPEC)
   if opts.help then
@@ -200,6 +226,7 @@ local function commandBuild(args)
     workdir = opts.workdir,
     repoDir = opts.repo,
     keep = opts.keep,
+    skipInstall = opts["skip-install"],
   })
   if opts.workdir or opts.keep then
     io.stdout:write("workspace: " .. result.workspace .. "\n")
@@ -223,6 +250,8 @@ local function dispatch(argv)
   end
   if command == "generate" or command == "export" then
     return commandGenerate(args)
+  elseif command == "verify" then
+    return commandVerify(args)
   elseif command == "apply" then
     return commandApply(args)
   elseif command == "build" then

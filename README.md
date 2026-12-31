@@ -79,6 +79,7 @@ steps.
 ```text
 packagepatch generate [options]
 packagepatch export [options]
+packagepatch verify [options]
 packagepatch apply [options]
 packagepatch build [options]
 packagepatch --help
@@ -105,6 +106,17 @@ created if missing, and must be a directory if it already exists.
 `0001-<name>.patch`. If there are no changes, no patch is written and any stale
 patch with that same name in `--out` is removed.
 
+### verify
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--config <path>`, `-c <path>` | `./pkg_config.yml` | Locked configuration file. |
+| `--help`, `-h` | | Print usage. |
+
+`verify` loads the locked configuration and checks every patch path and SHA256
+digest. It performs no network access and creates no workspace. On success it
+prints the verified configuration path and patch count.
+
 ### apply
 
 | Option | Default | Meaning |
@@ -128,13 +140,14 @@ also kept, because the caller needs the source tree.
 | `--workdir <dir>`, `-w <dir>` | new temporary directory | Destination working tree. If it exists, it must be an empty directory. |
 | `--repo <dir>` | off | Package repository root. Dependencies declared in `dependencies.yml` files are built first, in dependency order. |
 | `--keep` | off | Keep a temporary workspace after success and keep the workspace when a build or install step fails. |
+| `--skip-install` | off | Run only `build.steps` and skip `build.install_steps`. |
 | `--help`, `-h` | | Print usage. |
 
 `build` first performs every check and step from `apply`, then changes into the
 configured `build.workdir` and runs `build.steps` followed by
-`build.install_steps`. Each command is logged to stderr and executed with
-`/bin/sh -c` using the configured environment overrides on top of the caller's
-environment.
+`build.install_steps`. With `--skip-install`, `build.install_steps` are not
+run. Each command is logged to stderr and executed with `/bin/sh -c` using the
+configured environment overrides on top of the caller's environment.
 
 An explicit `--workdir` is retained after a successful build. A temporary
 workspace is removed after a successful build unless `--keep` is given. If a
@@ -186,7 +199,7 @@ values that could otherwise be parsed as numbers.
 | --- | --- | --- | --- |
 | `url` | string | yes | Non empty Git URL or local path. Cannot start with `-`, contain newlines/control characters, or use `ext::`/`::` transports. Relative local paths resolve from the directory containing the configuration file. |
 | `type` | string | no | Default `git`. Only `git` is supported. |
-| `tag` | string or number | no | Git tag name. If present, it must exist and must resolve to the pinned commit. |
+| `tag` | string or number | no | Valid Git tag name. If present, it must exist and must resolve to the pinned commit. |
 | `commit` | string | yes | Full 40 character hexadecimal commit hash. Normalized to lowercase. |
 | `submodules` | boolean | no | Default `false`. When true, pinned submodules are initialized recursively for baseline generation and for apply/build. |
 
@@ -381,8 +394,9 @@ local Git repositories and temporary workspaces and covers YAML parsing and
 serialization, schema validation, text and binary patches, file and directory
 deletion (`strip_paths`), executable mode changes, deterministic output,
 custom configuration/output exclusion and stale patch cleanup, version,
-commit, and tag parity failures, tampered patch digests, corrupt patch
-cleanup, path traversal and symlink escape rejection, build environment,
-workdir, install ordering and exit code propagation, repository dependency
-order and cycle detection, submodule checkout and submodule content patching,
-and end to end generate, apply, and build flows.
+commit, and tag parity failures, tampered patch digests, offline verification,
+corrupt patch cleanup, path traversal and symlink escape rejection, build
+environment, workdir, install ordering, install skipping and exit code
+propagation, repository dependency order and cycle detection, submodule
+checkout and submodule content patching, and end to end generate, apply, and
+build flows.

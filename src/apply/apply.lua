@@ -78,7 +78,7 @@ local function createWorkspace(opts)
     return workspace, parent
 end
 
-function apply.prepare(opts)
+local function loadAndVerify(opts)
     opts = opts or {}
     local cwd = fs.getCwd()
     local configPath
@@ -99,9 +99,25 @@ function apply.prepare(opts)
         configPath = configReal
     end
     local packageDir = fs.dirname(configPath)
-
     local config = schema.loadFile(configPath, { mode = "locked" })
     local patches = verifyPatches(packageDir, config)
+    return configPath, packageDir, config, patches
+end
+
+-- Validates the locked config and verifies patch paths and digests offline.
+function apply.verify(opts)
+    local configPath, packageDir, config, patches = loadAndVerify(opts)
+    return {
+        configPath = configPath,
+        packageDir = packageDir,
+        config = config,
+        patches = patches,
+    }
+end
+
+function apply.prepare(opts)
+    opts = opts or {}
+    local configPath, packageDir, config, patches = loadAndVerify(opts)
     local upstreamUrl = git.resolveUrl(config.upstream.url, packageDir)
 
     local workspace = createWorkspace(opts)

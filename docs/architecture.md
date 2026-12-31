@@ -14,10 +14,11 @@ Modules are organized by responsibility:
 - `src/git/repo.lua`: Git process wrapper and repository operations.
 - `src/diff/generate.lua`: baseline preparation, working tree scanning, diff
   export, strip path detection, and output writing.
-- `src/apply/apply.lua`: verification, workspace management, fetching, strip
-  removal, and ordered patch application.
+- `src/apply/apply.lua`: offline config and patch verification, workspace
+  management, fetching, strip removal, and ordered patch application.
 - `src/apply/build.lua`: command execution, logging, failure propagation,
-  workspace retention policy, and building repository dependencies first.
+  workspace retention policy, building repository dependencies first, and
+  optional install-step skipping.
 - `src/deps/resolver.lua`: repository package discovery, `dependencies.yml`
   loading, and deterministic dependency-first build order with cycle detection.
 - `src/util/shell.lua`: shell argument quoting and process execution helpers.
@@ -71,6 +72,8 @@ escapes. Raises an error for unsupported value types or non finite numbers.
 - `yaml.sequence(table)` returns the table tagged as a sequence.
 - `yaml.mapping(table)` returns the table tagged as a mapping.
 - `yaml.isSequence(value)` and `yaml.isMapping(value)` report collection type.
+- `yaml.collectionType(value)` returns `sequence` or `mapping` for tagged
+  collections and `nil` for untagged values.
 - `yaml.isNull(value)` tests the null sentinel `yaml.null`.
 
 ## `config.schema`
@@ -85,10 +88,11 @@ Normalization fills defaults, lowercases commit hashes and SHA256 digests,
 converts scalar numbers for version/release/environment values, accepts top
 level flat aliases when the corresponding section is absent, canonicalizes
 patch `filename` to `file`, commands aliases to steps, and validates every path
-and field. In locked mode it requires `overlay.target_version` and
-`overlay.target_commit` and checks equality with `version` and
-`upstream.commit`. Validation failures raise string errors prefixed with the
-invalid field path.
+and field, including Git tag names. It rejects empty collections with the wrong
+YAML type, such as a mapping where a sequence is required. In locked mode it
+requires `overlay.target_version` and `overlay.target_commit` and checks
+equality with `version` and `upstream.commit`. Validation failures raise string
+errors prefixed with the invalid field path.
 
 ### `schema.loadFile(path, opts)`
 
@@ -217,6 +221,13 @@ failure. Errors propagate as strings.
 
 ## `apply.apply`
 
+### `apply.verify(opts)`
+
+Accepts optional `config`. Loads the locked configuration, verifies every patch
+path and SHA256 digest, and performs no network access or workspace creation.
+Returns a table with `configPath`, `packageDir`, `config`, and `patches`.
+Raises on any configuration, path, or digest failure.
+
 ### `apply.prepare(opts)`
 
 Accepts `config` and optional `workdir`. Validates the locked configuration,
@@ -246,11 +257,12 @@ removal helper. Raises on removal failure.
 
 ### `build.run(opts)`
 
-Accepts `config`, optional `workdir`, optional `repoDir`, and optional `keep`.
-Calls `apply.prepare`, resolves and validates `build.workdir`, optionally
-builds repository dependencies, runs build steps then install steps through
-`/bin/sh -c` with configured environment overrides, and applies workspace
-retention rules. Returns the preparation result table. Command statuses are
+Accepts `config`, optional `workdir`, optional `repoDir`, optional `keep`,
+and optional `skipInstall`. Calls `apply.prepare`, resolves and validates
+`build.workdir`, optionally builds repository dependencies, runs build steps
+then install steps through `/bin/sh -c` with configured environment overrides,
+and applies workspace retention rules. When `skipInstall` is true, install
+steps are not run. Returns the preparation result table. Command statuses are
 reported as an error table whose `exitCode` field is the command exit status.
 With `keep`, retained workspace paths are appended to build-step failure
 messages. Preparation and patch application failures are cleaned by

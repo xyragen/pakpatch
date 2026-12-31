@@ -116,7 +116,9 @@ function build.run(opts)
 		end
 
 		runCommands("step", config.build.steps or {}, buildRoot, config.build.env or {})
-		runCommands("install step", config.build.install_steps or {}, buildRoot, config.build.env or {})
+		if not opts.skipInstall then
+			runCommands("install step", config.build.install_steps or {}, buildRoot, config.build.env or {})
+		end
 	end, function(caught)
 		return caught
 	end)
