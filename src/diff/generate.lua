@@ -116,6 +116,18 @@ local function clearWorkingTreePreservingGit(workdir)
     end
 end
 
+local function hasWorktreeContent(dir)
+    if not fs.isDir(dir) then
+        return false
+    end
+    for _, entry in ipairs(fs.listDir(dir)) do
+        if entry ~= ".git" then
+            return true
+        end
+    end
+    return false
+end
+
 local function relativeToRoot(root, path)
     local rel = path:sub(#root + 1)
     if rel:sub(1, 1) == "/" then
@@ -217,7 +229,7 @@ function generate.run(opts)
             end
             for _, sub in ipairs(submodules) do
                 local sourceSub = fs.join(root, sub)
-                if not fs.isDir(sourceSub) or #fs.listDir(sourceSub) == 0 then
+                if not hasWorktreeContent(sourceSub) then
                     error("source submodule " .. sub
                         .. " is not initialized; run git submodule update --init --recursive", 0)
                 end
@@ -225,7 +237,7 @@ function generate.run(opts)
         else
             for _, sub in ipairs(topSubmodules) do
                 local sourceSub = fs.join(root, sub)
-                if fs.isDir(sourceSub) and #fs.listDir(sourceSub) > 0 then
+                if hasWorktreeContent(sourceSub) then
                     error("source tree contains content under submodule " .. sub
                         .. " but upstream.submodules is false", 0)
                 end

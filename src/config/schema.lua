@@ -46,15 +46,20 @@ local function isSequenceValue(value)
     if type(value) ~= "table" or value == yaml.null then
         return false
     end
-    if yaml.isSequence(value) then
-        return true
+    local kind = yaml.collectionType(value)
+    if kind then
+        return kind == "sequence"
     end
-    return next(value) == nil
+    return yaml.isSequence(value) or next(value) == nil
 end
 
 local function isMappingValue(value)
     if type(value) ~= "table" or value == yaml.null then
         return false
+    end
+    local kind = yaml.collectionType(value)
+    if kind then
+        return kind == "mapping"
     end
     return not yaml.isSequence(value) or next(value) == nil
 end
@@ -165,8 +170,16 @@ local function validateTag(tag, path)
     if tag:find("..", 1, true) or tag:find("//", 1, true) or tag:find("@{", 1, true) then
         fail(path, "invalid git tag name")
     end
-    if tag:sub(-1) == "/" or tag:sub(-1) == "." or tag:match("%.lock$") then
+    if tag:sub(1, 1) == "/" or tag:sub(1, 1) == "." then
         fail(path, "invalid git tag name")
+    end
+    if tag:sub(-1) == "/" or tag:sub(-1) == "." then
+        fail(path, "invalid git tag name")
+    end
+    for _, part in ipairs(fs.segments(tag)) do
+        if part:sub(1, 1) == "." or part:match("%.lock$") then
+            fail(path, "invalid git tag name")
+        end
     end
     return tag
 end
@@ -341,10 +354,12 @@ local function normalizeOverlay(raw, mode, version, commit)
 
     if mode == "locked" then
         if targetVersion ~= version then
-            fail("overlay.target_version", "expected " .. targetVersion .. ", but package version is " .. version)
+            fail("overlay.target_version", "does not match package version: got "
+                .. targetVersion .. ", expected " .. version)
         end
         if targetCommit ~= commit then
-            fail("overlay.target_commit", "expected " .. targetCommit .. ", but upstream commit is " .. commit)
+            fail("overlay.target_commit", "does not match upstream commit: got "
+                .. targetCommit .. ", expected " .. commit)
         end
     end
 

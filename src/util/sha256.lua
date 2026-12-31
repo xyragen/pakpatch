@@ -13,7 +13,7 @@ local shell = require("util.shell")
 local sha256 = {}
 
 local function parseDigest(output)
-    local digest = output:match("^%s*(%x+)")
+    local digest = output:match("^%s*\\?(%x+)")
     if not digest or #digest ~= 64 then
         return nil, "unexpected sha256sum output: " .. shell.trim(output)
     end

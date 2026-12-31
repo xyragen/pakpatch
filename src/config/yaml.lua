@@ -78,6 +78,20 @@ function yaml.isNull(value)
     return value == NULL
 end
 
+function yaml.collectionType(value)
+    if type(value) ~= "table" or value == NULL then
+        return nil
+    end
+    local mt = getmetatable(value)
+    if mt == SEQUENCE_TAG then
+        return "sequence"
+    end
+    if mt == MAPPING_TAG then
+        return "mapping"
+    end
+    return nil
+end
+
 local function stripComment(text)
     local single = false
     local double = false
@@ -307,7 +321,7 @@ function FlowParser:skipSpace()
     end
 end
 
-function FlowParser:parseValue()
+function FlowParser:parseValue(isKey)
     self:skipSpace()
     local c = self.text:sub(self.pos, self.pos)
     if c == "[" then
@@ -350,6 +364,8 @@ function FlowParser:parseValue()
         error("YAML line " .. self.lineNo .. ": unterminated flow quoted scalar")
     end
     local start = self.pos
+    local firstColon = nil
+    local brokeOnColon = false
     while self.pos <= #self.text do
         local ch = self.text:sub(self.pos, self.pos)
         if ch == "," or ch == "]" or ch == "}" then
@@ -358,10 +374,16 @@ function FlowParser:parseValue()
         if ch == ":" then
             local nextChar = self.text:sub(self.pos + 1, self.pos + 1)
             if nextChar == "" or nextChar:match("%s") or nextChar == "," or nextChar == "]" or nextChar == "}" then
+                brokeOnColon = true
                 break
+            elseif isKey and not firstColon then
+                firstColon = self.pos
             end
         end
         self.pos = self.pos + 1
+    end
+    if isKey and not brokeOnColon and firstColon then
+        self.pos = firstColon
     end
     local raw = self.text:sub(start, self.pos - 1)
     return parseScalar(raw, self.lineNo)
@@ -405,7 +427,7 @@ function FlowParser:parseMapping()
     end
     while true do
         self:skipSpace()
-        local key = self:parseValue()
+        local key = self:parseValue(true)
         if type(key) ~= "string" and type(key) ~= "number" then
             error("YAML line " .. self.lineNo .. ": flow mapping key must be a scalar")
         end
@@ -415,7 +437,14 @@ function FlowParser:parseMapping()
             error("YAML line " .. self.lineNo .. ": expected ':' in flow mapping")
         end
         self.pos = self.pos + 1
-        local value = self:parseValue()
+        self:skipSpace()
+        local value
+        local nextChar = self.text:sub(self.pos, self.pos)
+        if nextChar == "," or nextChar == "}" then
+            value = NULL
+        else
+            value = self:parseValue()
+        end
         if result[key] ~= nil then
             error("YAML line " .. self.lineNo .. ": duplicate key '" .. key .. "'")
         end
@@ -452,7 +481,7 @@ function Parser.new(text)
     local lines = {}
     local start = 1
     local lineNo = 0
-    while true do
+    while start <= #text do
         local nl = text:find("\n", start, true)
         lineNo = lineNo + 1
         local raw
@@ -461,6 +490,7 @@ function Parser.new(text)
             start = nl + 1
         else
             raw = text:sub(start)
+            start = #text + 1
         end
         local leading = raw:match("^[ \t]*") or ""
         local after = raw:sub(#leading + 1)
@@ -478,9 +508,6 @@ function Parser.new(text)
             rawBlank = raw:match("^[ \t]*$") ~= nil,
             lineNo = lineNo,
         }
-        if not nl then
-            break
-        end
     end
     return setmetatable({ lines = lines, pos = 1, n = #lines }, Parser)
 end

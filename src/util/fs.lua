@@ -49,7 +49,10 @@ end
 function fs.dirname(path)
     checkPath(path)
     local dir = path:match("^(.*)/[^/]*$")
-    if not dir or dir == "" then
+    if not dir then
+        return "."
+    end
+    if dir == "" then
         return "/"
     end
     return dir
